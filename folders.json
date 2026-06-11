@@ -1,0 +1,10 @@
+{
+  "_comment": "Liste over mapper viewer-en skal vise. URL-er er relative til http.server-roten (kjør serveren fra en mappe som dekker alle url-er her). absPath er valgfritt og brukes til 'Åpne i VS Code'.",
+  "folders": [
+    {
+      "label": "test/notes",
+      "url": “/test/notes",
+      "absPath": "/Users/notoms/Public/test/notes"
+    }
+  ]
+}

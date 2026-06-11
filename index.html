@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MD Viewer</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2316a34a'/%3E%3Ctext x='32' y='46' font-family='-apple-system,Helvetica,sans-serif' font-size='38' font-weight='900' text-anchor='middle' fill='white'%3EM%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.5.1/github-markdown-light.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+<script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: #ffffff;
+    color: #1f2328;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 320px 14px 1fr;
+    height: 100vh;
+    transition: grid-template-columns 0.18s ease;
+  }
+  .app.collapsed { grid-template-columns: 0 14px 1fr; }
+  .sidebar {
+    background: #f6f8fa;
+    border-right: 1px solid #d0d7de;
+    padding: 18px 14px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    font-size: 14px;
+  }
+  .app.collapsed .sidebar { padding-left: 0; padding-right: 0; }
+  .gutter {
+    background: #f6f8fa;
+    border-right: 1px solid #d0d7de;
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+  }
+  .gutter:hover { background: #eaeef2; }
+  .gutter .toggle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    border: 1px solid #d0d7de;
+    border-radius: 4px;
+    width: 14px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: #57606a;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  }
+  .gutter .toggle::before { content: '‹'; font-size: 14px; line-height: 1; }
+  .app.collapsed .gutter .toggle::before { content: '›'; }
+  .sidebar header {
+    font-size: 13px;
+    color: #57606a;
+    margin-bottom: 14px;
+    line-height: 1.4;
+  }
+  .sidebar header strong { color: #1f2328; font-size: 14px; display: block; margin-bottom: 4px; }
+  .toolbar { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  .toolbar button {
+    background: white;
+    border: 1px solid #d0d7de;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    color: #24292f;
+  }
+  .toolbar button:hover { background: #eaeef2; }
+  .sidebar h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #57606a;
+    margin: 18px 0 6px;
+    font-weight: 600;
+  }
+  .sidebar h2:first-of-type { margin-top: 0; }
+  .file-list { list-style: none; padding: 0; margin: 0; }
+  .file-list li {
+    padding: 6px 10px;
+    cursor: pointer;
+    border-radius: 6px;
+    color: #24292f;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.3;
+  }
+  .file-list li.empty { color: #8c959f; font-style: italic; cursor: default; padding: 4px 10px; }
+  .file-list li:hover:not(.empty) { background: #eaeef2; }
+  .file-list li.active { background: #0969da; color: white; }
+  .file-list li.active .remove { color: #c0d6f0; }
+  .file-list li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .remove {
+    font-size: 12px;
+    color: #57606a;
+    opacity: 0;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+  .file-list li:hover .remove { opacity: 1; }
+
+  .folder-group { margin-bottom: 2px; }
+  .folder-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    border-radius: 6px;
+    color: #1f2328;
+  }
+  .folder-header:hover { background: #eaeef2; }
+  .folder-header .caret {
+    font-size: 9px;
+    color: #57606a;
+    width: 10px;
+    flex-shrink: 0;
+    transition: transform 0.1s;
+  }
+  .folder-group.expanded .folder-header .caret { transform: rotate(90deg); }
+  .folder-header .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    font-weight: 500;
+    font-size: 13px;
+  }
+  .folder-header .count { color: #57606a; font-size: 12px; flex-shrink: 0; }
+  .folder-files { list-style: none; padding: 0; margin: 0 0 4px 16px; display: none; }
+  .folder-group.expanded .folder-files { display: block; }
+  .folder-files li { font-size: 13px; padding: 5px 10px; }
+  .folder-error {
+    color: #cf222e;
+    font-size: 11px;
+    padding: 4px 10px 4px 26px;
+    font-style: italic;
+  }
+
+  .main {
+    overflow-y: auto;
+    padding: 40px 56px;
+    position: relative;
+  }
+  .main.dragover::after {
+    content: "Slipp .md-fil her";
+    position: absolute;
+    inset: 12px;
+    border: 2px dashed #0969da;
+    background: rgba(9, 105, 218, 0.06);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    color: #0969da;
+    font-weight: 500;
+    pointer-events: none;
+  }
+  .doc-header {
+    max-width: 900px;
+    margin: 0 auto 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #eaeef2;
+    font-size: 13px;
+    color: #57606a;
+    gap: 12px;
+  }
+  .doc-header.hidden { display: none; }
+  .doc-header .filename {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-header a.edit-link, .doc-header span.edit-disabled {
+    background: white;
+    border: 1px solid #d0d7de;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #24292f;
+    text-decoration: none;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .doc-header a.edit-link:hover { background: #f6f8fa; }
+  .doc-header span.edit-disabled { color: #8c959f; cursor: help; background: #f6f8fa; }
+  .markdown-body { max-width: 900px; margin: 0 auto; background: transparent; }
+
+  iframe.marp-frame {
+    width: 100%;
+    max-width: 1200px;
+    height: calc(100vh - 140px);
+    border: 1px solid #d0d7de;
+    border-radius: 8px;
+    display: block;
+    margin: 0 auto;
+    background: white;
+  }
+  body.present-mode .sidebar,
+  body.present-mode .gutter,
+  body.present-mode .doc-header { display: none !important; }
+  body.present-mode .app { grid-template-columns: 0 0 1fr !important; }
+  body.present-mode .main { padding: 0 !important; overflow: hidden !important; }
+  body.present-mode .markdown-body {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+  }
+  body.present-mode iframe.marp-frame {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    max-width: none !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    z-index: 100 !important;
+  }
+  .empty-state {
+    text-align: center;
+    color: #57606a;
+    margin-top: 20vh;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .empty-state code {
+    background: #f6f8fa;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .empty-state pre {
+    background: #f6f8fa;
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 12px;
+    text-align: left;
+    max-width: 540px;
+    margin: 12px auto;
+    overflow: auto;
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <header>
+      <strong>MD Viewer</strong>
+      mapper via <code>folders.json</code> + drag-drop
+    </header>
+    <div class="toolbar">
+      <button id="refresh" title="Oppdater alle mapper">↻ Oppdater</button>
+      <button id="clearCache" title="Fjern alle drag-droppede filer">Tøm drop</button>
+    </div>
+    <h2>Mapper</h2>
+    <div id="folder-list"></div>
+    <h2>Drag-droppede</h2>
+    <ul id="external-files" class="file-list"></ul>
+  </aside>
+  <div class="gutter" id="gutter" title="Vis/skjul sidefelt">
+    <div class="toggle"></div>
+  </div>
+  <main class="main" id="dropzone">
+    <div id="doc-header" class="doc-header hidden">
+      <span class="filename" id="doc-filename"></span>
+      <span id="doc-edit"></span>
+    </div>
+    <article id="content" class="markdown-body">
+      <div class="empty-state">
+        Velg en fil i sidefeltet, eller dra en <code>.md</code>-fil hit.<br><br>
+        <small>Konfigurer mapper i <code>folders.json</code>:</small>
+<pre>{
+  "folders": [
+    {
+      "label": "fagledelse-test/talks",
+      "url": "/fagledelse-test/talks",
+      "absPath": "/Users/tkjelsrud/Public/fagledelse-test/talks"
+    }
+  ]
+}</pre>
+        <small>Kjør <code>python3 -m http.server 8000</code> fra en rot som dekker alle URLs over (f.eks. <code>~/Public/</code>).</small>
+      </div>
+    </article>
+  </main>
+</div>
+<script>
+  marked.setOptions({
+    gfm: true,
+    breaks: false,
+    highlight: function(code, lang) {
+      try {
+        if (lang && hljs.getLanguage(lang)) {
+          return hljs.highlight(code, { language: lang }).value;
+        }
+        return hljs.highlightAuto(code).value;
+      } catch (e) { return code; }
+    }
+  });
+
+  const STORAGE_KEY = 'mdViewer.external.v1';
+  const LAST_KEY = 'mdViewer.lastFile.v1';
+  const EXPANDED_KEY = 'mdViewer.expandedFolders.v2';
+  const COLLAPSED_KEY = 'mdViewer.sidebarCollapsed.v1';
+
+  let externalFiles = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  let expandedFolders = new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) || '[]'));
+  let folders = []; // [{label, url, absPath, files?, error?}]
+  let activeKey = null;
+  let currentMd = '';
+  const urlParams = new URLSearchParams(window.location.search);
+  const isPresentMode = urlParams.get('present') === '1';
+  if (isPresentMode) document.body.classList.add('present-mode');
+
+  const externalList = document.getElementById('external-files');
+  const folderListEl = document.getElementById('folder-list');
+  const content = document.getElementById('content');
+  const dropzone = document.getElementById('dropzone');
+  const app = document.getElementById('app');
+
+  // ---------- Folders from folders.json ----------
+  async function loadFolderConfig() {
+    try {
+      const res = await fetch('./folders.json', { cache: 'no-cache' });
+      if (!res.ok) throw new Error('no config (' + res.status + ')');
+      const cfg = await res.json();
+      folders = (cfg.folders || []).map(f => ({
+        label: f.label || f.url,
+        url: (f.url || '').replace(/\/$/, ''),
+        absPath: (f.absPath || '').replace(/\/$/, '')
+      }));
+    } catch (e) {
+      folders = [];
+    }
+  }
+
+  async function enumerateFolder(folder) {
+    folder.error = undefined;
+    folder.files = undefined;
+    try {
+      const res = await fetch(folder.url + '/', { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const html = await res.text();
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      const files = [...doc.querySelectorAll('a')]
+        .map(a => decodeURIComponent(a.getAttribute('href') || ''))
+        .map(h => h.split('/').pop())
+        .filter(h => h && h.toLowerCase().endsWith('.md'));
+      folder.files = [...new Set(files)].sort();
+    } catch (e) {
+      folder.error = 'Kan ikke lese ' + folder.url + ' (' + (e.message || e.name) + ')';
+    }
+  }
+
+  async function refreshAllExpandedFolders() {
+    for (const f of folders) {
+      if (expandedFolders.has(f.label)) await enumerateFolder(f);
+    }
+  }
+
+  function renderFolderList() {
+    folderListEl.innerHTML = '';
+    if (!folders.length) {
+      const div = document.createElement('div');
+      div.className = 'folder-error';
+      div.textContent = '(folders.json mangler eller er tom)';
+      div.style.fontStyle = 'italic';
+      div.style.color = '#8c959f';
+      div.style.padding = '4px 10px';
+      folderListEl.appendChild(div);
+      return;
+    }
+    folders.forEach(folder => {
+      const group = document.createElement('div');
+      group.className = 'folder-group';
+      if (expandedFolders.has(folder.label)) group.classList.add('expanded');
+
+      const header = document.createElement('div');
+      header.className = 'folder-header';
+      const caret = document.createElement('span');
+      caret.className = 'caret';
+      caret.textContent = '▶';
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = folder.label;
+      name.title = folder.absPath || folder.url;
+      const count = document.createElement('span');
+      count.className = 'count';
+      if (folder.files) count.textContent = folder.files.length;
+      else if (folder.error) count.textContent = '!';
+      else count.textContent = '?';
+      header.appendChild(caret);
+      header.appendChild(name);
+      header.appendChild(count);
+
+      header.addEventListener('click', async () => {
+        if (expandedFolders.has(folder.label)) {
+          expandedFolders.delete(folder.label);
+        } else {
+          expandedFolders.add(folder.label);
+          if (!folder.files && !folder.error) await enumerateFolder(folder);
+        }
+        saveExpanded();
+        renderFolderList();
+      });
+
+      group.appendChild(header);
+
+      if (expandedFolders.has(folder.label)) {
+        if (folder.error) {
+          const err = document.createElement('div');
+          err.className = 'folder-error';
+          err.textContent = folder.error;
+          err.style.cursor = 'pointer';
+          err.title = 'Klikk for å prøve igjen';
+          err.addEventListener('click', async () => {
+            await enumerateFolder(folder);
+            renderFolderList();
+          });
+          group.appendChild(err);
+        } else if (folder.files && folder.files.length) {
+          const ul = document.createElement('ul');
+          ul.className = 'folder-files file-list';
+          folder.files.forEach(name => {
+            const li = document.createElement('li');
+            const span = document.createElement('span');
+            span.className = 'name';
+            span.textContent = name;
+            li.appendChild(span);
+            li.dataset.key = 'folder:' + folder.label + '/' + name;
+            li.addEventListener('click', () => loadFolderFile(folder.label, name));
+            ul.appendChild(li);
+          });
+          group.appendChild(ul);
+        } else if (folder.files) {
+          const empty = document.createElement('div');
+          empty.className = 'folder-error';
+          empty.textContent = '(ingen .md)';
+          empty.style.color = '#8c959f';
+          empty.style.fontStyle = 'italic';
+          group.appendChild(empty);
+        }
+      }
+
+      folderListEl.appendChild(group);
+    });
+    updateActive();
+  }
+
+  async function loadFolderFile(label, name) {
+    const folder = folders.find(f => f.label === label);
+    if (!folder) return;
+    activeKey = 'folder:' + label + '/' + name;
+    localStorage.setItem(LAST_KEY, activeKey);
+    updateActive();
+    updateDocHeader();
+    try {
+      const res = await fetch(folder.url + '/' + encodeURIComponent(name), { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      render(text);
+    } catch (e) {
+      render('# Feil\n\n```\n' + (e.message || e.name) + '\n```');
+    }
+  }
+
+  function saveExpanded() {
+    localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expandedFolders]));
+  }
+
+  // ---------- External (drag-drop) ----------
+  function loadExternal(key) {
+    if (!externalFiles[key]) return;
+    activeKey = 'external:' + key;
+    localStorage.setItem(LAST_KEY, activeKey);
+    updateActive();
+    updateDocHeader();
+    render(externalFiles[key].content);
+  }
+
+  function renderExternalList() {
+    externalList.innerHTML = '';
+    const keys = Object.keys(externalFiles);
+    if (!keys.length) {
+      externalList.innerHTML = '<li class="empty">(dra .md-filer hit)</li>';
+      return;
+    }
+    keys.sort((a, b) => externalFiles[a].name.localeCompare(externalFiles[b].name)).forEach(key => {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.className = 'name';
+      span.textContent = externalFiles[key].name;
+      span.title = externalFiles[key].name + ' (cachet ' + new Date(externalFiles[key].ts).toLocaleString('no-NO') + ')';
+      li.appendChild(span);
+      const rm = document.createElement('span');
+      rm.className = 'remove';
+      rm.textContent = '✕';
+      rm.title = 'Fjern fra cache';
+      rm.addEventListener('click', (e) => {
+        e.stopPropagation();
+        delete externalFiles[key];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(externalFiles));
+        if (activeKey === 'external:' + key) {
+          activeKey = null;
+          content.innerHTML = '<div class="empty-state">Fjernet. Velg en annen fil.</div>';
+          updateDocHeader();
+        }
+        renderExternalList();
+      });
+      li.appendChild(rm);
+      li.dataset.key = 'external:' + key;
+      li.addEventListener('click', () => loadExternal(key));
+      externalList.appendChild(li);
+    });
+    updateActive();
+  }
+
+  // ---------- Frontmatter & Marp ----------
+  function parseFrontmatter(md) {
+    if (!/^---\r?\n/.test(md)) return null;
+    const m = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+    if (!m) return null;
+    const obj = {};
+    m[1].split(/\r?\n/).forEach(line => {
+      const kv = line.match(/^([a-zA-Z_][\w-]*)\s*:\s*(.+?)\s*$/);
+      if (kv) obj[kv[1]] = kv[2].replace(/^["']|["']$/g, '');
+    });
+    return obj;
+  }
+  function isMarpDoc(md) {
+    const fm = parseFrontmatter(md);
+    return !!(fm && (fm.marp === 'true' || fm.marp === 'yes' || fm.marp === true));
+  }
+
+  let marpLoadPromise = null;
+  async function loadMarp() {
+    if (window.__Marp) return window.__Marp;
+    if (!marpLoadPromise) {
+      marpLoadPromise = (async () => {
+        // esm.sh bundler nested deps (nanoid m.fl.) korrekt — jsdelivr's +esm gjør det ikke alltid
+        const sources = [
+          { url: 'https://esm.sh/@marp-team/marp-core@4', pick: m => m.Marp || (m.default && m.default.Marp) },
+          { url: 'https://esm.sh/@marp-team/marpit@3', pick: m => m.Marpit || (m.default && m.default.Marpit) || m.default },
+        ];
+        let lastErr;
+        for (const s of sources) {
+          try {
+            const mod = await import(s.url);
+            const Cls = s.pick(mod);
+            if (Cls) {
+              window.__Marp = Cls;
+              return Cls;
+            }
+            lastErr = new Error('Klassen finnes ikke i modul fra ' + s.url);
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        marpLoadPromise = null;
+        throw lastErr || new Error('Kunne ikke laste Marp/Marpit');
+      })();
+    }
+    return marpLoadPromise;
+  }
+
+  function getActiveBaseUrl() {
+    if (!activeKey || !activeKey.startsWith('folder:')) return null;
+    const rest = activeKey.slice(7);
+    const slash = rest.lastIndexOf('/');
+    const label = rest.slice(0, slash);
+    const folder = folders.find(f => f.label === label);
+    if (!folder) return null;
+    // Absolute URL to folder, ending with /
+    return new URL(folder.url.replace(/\/$/, '') + '/', window.location.origin).href;
+  }
+
+  async function renderMarp(md, presentMode, baseUrl) {
+    try {
+      const Marp = await loadMarp();
+      const marp = new Marp({ html: true, container: false });
+      const { html, css } = marp.render(md);
+      const navScript = presentMode ? `
+        <script>
+          (function() {
+            // Marp pakker hver slide i en <svg data-marpit-svg> — bytt mellom dem
+            let slides = document.querySelectorAll('svg[data-marpit-svg]');
+            if (slides.length === 0) slides = document.querySelectorAll('section');
+            if (slides.length === 0) { document.title = 'INGEN SLIDES'; return; }
+            let idx = 0;
+            function show(i) {
+              i = Math.max(0, Math.min(i, slides.length - 1));
+              slides.forEach((s, j) => s.style.display = j === i ? 'block' : 'none');
+              idx = i;
+              document.title = 'Slide ' + (i + 1) + '/' + slides.length;
+            }
+            show(0);
+            // Eksponer for outer-window-call
+            window.__mdvAdvance = () => show(idx + 1);
+            window.__mdvBack = () => show(idx - 1);
+            window.__mdvFirst = () => show(0);
+            window.__mdvLast = () => show(slides.length - 1);
+            window.__mdvFullscreen = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+
+            function navKey(e) {
+              if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { show(idx + 1); e.preventDefault(); }
+              else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { show(idx - 1); e.preventDefault(); }
+              else if (e.key === 'Home') show(0);
+              else if (e.key === 'End') show(slides.length - 1);
+              else if (e.key === 'f' || e.key === 'F') window.__mdvFullscreen();
+              else if (e.key === 'Escape') window.close();
+            }
+            document.addEventListener('keydown', navKey);
+            window.addEventListener('keydown', navKey);
+            document.addEventListener('click', () => show(idx + 1));
+            document.body.tabIndex = 0;
+            document.body.focus();
+            window.focus();
+          })();
+        <\/script>
+      ` : '';
+      const presetCss = presentMode
+        ? `
+          html, body {
+            margin: 0 !important; padding: 0 !important;
+            width: 100vw !important; height: 100vh !important;
+            background: #222 !important;
+            overflow: hidden !important;
+          }
+          /* Marp pakker hver slide i <svg viewBox="0 0 1280 720"><foreignObject><section>.
+             SVG-en håndterer aspect-ratio og skalering automatisk når vi gir den
+             viewport-dimensjoner. preserveAspectRatio default = xMidYMid meet.
+             VIKTIG: ikke bruk !important på display her — JS toggler display:none
+             på inactive slides, og !important ville overskrevet det. */
+          svg[data-marpit-svg] {
+            display: block;
+            width: 100vw !important;
+            height: 100vh !important;
+            margin: 0 !important;
+          }
+        `
+        : 'html,body{margin:0;padding:0;}body{overflow:auto;background:#f6f8fa;padding:16px;}svg[data-marpit-svg]{margin:12px auto;box-shadow:0 2px 8px rgba(0,0,0,0.1);max-width:1280px;width:100%;height:auto;}';
+      const baseTag = baseUrl ? '<base href="' + baseUrl + '">' : '';
+      const srcdoc = '<!DOCTYPE html><html><head><meta charset="utf-8">' + baseTag + '<style>' + css + '\n' + presetCss + '</style></head><body>' + html + navScript + '</body></html>';
+      content.innerHTML = '';
+      const iframe = document.createElement('iframe');
+      iframe.className = 'marp-frame';
+      iframe.srcdoc = srcdoc;
+      content.appendChild(iframe);
+      if (presentMode) {
+        iframe.onload = () => {
+          iframe.focus();
+          if (iframe.contentWindow) iframe.contentWindow.focus();
+        };
+        // Outer keydown → call exposed nav functions on iframe.contentWindow.
+        // More reliable than dispatching synthetic KeyboardEvent across frames.
+        window.addEventListener('keydown', (e) => {
+          const cw = iframe.contentWindow;
+          if (!cw) return;
+          if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { cw.__mdvAdvance && cw.__mdvAdvance(); e.preventDefault(); }
+          else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { cw.__mdvBack && cw.__mdvBack(); e.preventDefault(); }
+          else if (e.key === 'Home') { cw.__mdvFirst && cw.__mdvFirst(); e.preventDefault(); }
+          else if (e.key === 'End') { cw.__mdvLast && cw.__mdvLast(); e.preventDefault(); }
+          else if (e.key === 'f' || e.key === 'F') { cw.__mdvFullscreen && cw.__mdvFullscreen(); }
+          else if (e.key === 'Escape') window.close();
+        });
+        // Click on outer window (in case iframe doesn't get the click)
+        window.addEventListener('click', () => {
+          const cw = iframe.contentWindow;
+          if (cw && cw.__mdvAdvance) cw.__mdvAdvance();
+        });
+      }
+    } catch (e) {
+      content.innerHTML = '<div class="empty-state"><strong>Kunne ikke laste Marp-rendring.</strong><br><br>' +
+        '<small>' + (e.message || e) + '</small><br><br>' +
+        '<small>Filen er markert med <code>marp: true</code>, men Marp Core kunne ikke lastes fra CDN. Bruk Marp for VS Code i mellomtiden.</small></div>';
+    }
+  }
+
+  // ---------- Render & UI ----------
+  function render(md) {
+    currentMd = md;
+    if (isMarpDoc(md)) {
+      renderMarp(md, isPresentMode, getActiveBaseUrl());
+    } else {
+      content.innerHTML = marked.parse(md);
+      document.querySelector('.main').scrollTop = 0;
+    }
+    updateDocHeader();
+  }
+
+  function updateActive() {
+    document.querySelectorAll('[data-key]').forEach(el => {
+      el.classList.toggle('active', el.dataset.key === activeKey);
+    });
+  }
+
+  function vscodeURL(absPath) {
+    return 'vscode://file' + absPath.split('/').map(encodeURIComponent).join('/');
+  }
+
+  function updateDocHeader() {
+    const header = document.getElementById('doc-header');
+    const fname = document.getElementById('doc-filename');
+    const edit = document.getElementById('doc-edit');
+    if (!activeKey) { header.classList.add('hidden'); return; }
+    header.classList.remove('hidden');
+    edit.innerHTML = '';
+
+    if (activeKey.startsWith('folder:')) {
+      const rest = activeKey.slice(7);
+      const slash = rest.lastIndexOf('/');
+      const label = rest.slice(0, slash);
+      const name = rest.slice(slash + 1);
+      const folder = folders.find(f => f.label === label);
+      fname.textContent = label + '/' + name;
+      if (folder && folder.absPath) {
+        const absPath = folder.absPath + '/' + name;
+        const a = document.createElement('a');
+        a.className = 'edit-link';
+        a.href = vscodeURL(absPath);
+        a.textContent = 'Åpne i VS Code';
+        a.title = absPath;
+        edit.appendChild(a);
+      } else {
+        const span = document.createElement('span');
+        span.className = 'edit-disabled';
+        span.textContent = 'Ingen absPath';
+        span.title = 'Mappa har ikke "absPath" satt i folders.json — sett den for å aktivere VS Code-redigering.';
+        edit.appendChild(span);
+      }
+    } else if (activeKey.startsWith('external:')) {
+      const key = activeKey.slice(9);
+      fname.textContent = (externalFiles[key] && externalFiles[key].name) || '';
+      const span = document.createElement('span');
+      span.className = 'edit-disabled';
+      span.textContent = 'Kan ikke åpnes i editor';
+      span.title = 'Drag-droppede filer: nettleseren skjuler kildestien.';
+      edit.appendChild(span);
+    }
+
+    if (currentMd && isMarpDoc(currentMd) && !isPresentMode) {
+      const presentLink = document.createElement('a');
+      presentLink.className = 'edit-link';
+      const url = new URL(window.location.href);
+      url.searchParams.set('present', '1');
+      url.searchParams.set('key', activeKey);
+      presentLink.href = url.toString();
+      presentLink.target = '_blank';
+      presentLink.rel = 'noopener';
+      presentLink.textContent = '▶ Presentasjon';
+      presentLink.title = 'Åpne som slides i nytt vindu (piltaster: navigere, F: fullskjerm, Esc: lukk)';
+      edit.appendChild(presentLink);
+    }
+  }
+
+  // ---------- Drag-drop ----------
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', (e) => {
+    if (e.target === dropzone) dropzone.classList.remove('dragover');
+  });
+  dropzone.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    let lastKey = null;
+    for (const file of e.dataTransfer.files) {
+      if (!file.name.toLowerCase().endsWith('.md')) continue;
+      const text = await file.text();
+      const key = file.name + ':' + file.size;
+      externalFiles[key] = { name: file.name, content: text, ts: Date.now() };
+      lastKey = key;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(externalFiles));
+    } catch (err) {
+      alert('localStorage full — tøm cache først.');
+    }
+    renderExternalList();
+    if (lastKey) loadExternal(lastKey);
+  });
+
+  // ---------- Sidebar collapse ----------
+  function applyCollapsedState() {
+    if (localStorage.getItem(COLLAPSED_KEY) === '1') app.classList.add('collapsed');
+    else app.classList.remove('collapsed');
+  }
+  document.getElementById('gutter').addEventListener('click', () => {
+    app.classList.toggle('collapsed');
+    localStorage.setItem(COLLAPSED_KEY, app.classList.contains('collapsed') ? '1' : '0');
+  });
+  applyCollapsedState();
+
+  // ---------- Buttons ----------
+  document.getElementById('refresh').addEventListener('click', async () => {
+    await loadFolderConfig();
+    await refreshAllExpandedFolders();
+    renderFolderList();
+  });
+  document.getElementById('clearCache').addEventListener('click', () => {
+    if (!Object.keys(externalFiles).length) return;
+    if (!confirm('Fjerne alle drag-droppede filer fra cache?')) return;
+    externalFiles = {};
+    localStorage.removeItem(STORAGE_KEY);
+    renderExternalList();
+  });
+
+  // ---------- Init ----------
+  (async function init() {
+    await loadFolderConfig();
+    await refreshAllExpandedFolders();
+    renderFolderList();
+    renderExternalList();
+
+    // Present-mode: load file from URL param instead of last opened
+    const targetKey = isPresentMode ? urlParams.get('key') : localStorage.getItem(LAST_KEY);
+    const last = targetKey;
+    if (last) {
+      if (last.startsWith('folder:')) {
+        const rest = last.slice(7);
+        const slash = rest.lastIndexOf('/');
+        const label = rest.slice(0, slash);
+        const name = rest.slice(slash + 1);
+        const folder = folders.find(f => f.label === label);
+        if (folder) {
+          expandedFolders.add(label);
+          saveExpanded();
+          if (!folder.files) await enumerateFolder(folder);
+          renderFolderList();
+          if (folder.files && folder.files.includes(name)) {
+            loadFolderFile(label, name);
+          }
+        }
+      } else if (last.startsWith('external:')) {
+        const key = last.slice(9);
+        if (externalFiles[key]) loadExternal(key);
+      }
+    }
+  })();
+</script>
+</body>
+</html>
