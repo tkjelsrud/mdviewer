@@ -1,6 +1,6 @@
 # mdviewer — Context for future development
 
-Self-contained single-file local Markdown viewer with Marp slide support. Designed to be served via `python3 -m http.server` from `~/Public/` so it can access multiple sibling project folders.
+Self-contained single-file local Markdown viewer with Marp slide support. Designed to be served via `python3 -m http.server` from `~/Dev/` so it can access every project folder under `~/Dev`.
 
 ## What this is
 
@@ -16,16 +16,18 @@ Self-contained single-file local Markdown viewer with Marp slide support. Design
 ## Files
 
 ```
-~/Public/mdviewer/
-├── index.html       # The viewer (everything is here)
-├── folders.json     # Folder config (label, url, absPath)
-├── README.md        # User-facing docs
-└── CONTEXT.md       # This file
+~/Dev/mdviewer/
+├── index.html          # The viewer (everything is here)
+├── folders.example.json  # Template — copy to folders.json to configure
+├── folders.json        # Local, personal config (gitignored, never committed)
+├── bin/mdv-add         # CLI helper to register folders into folders.json
+├── README.md           # User-facing docs
+└── CONTEXT.md          # This file
 ```
 
 ## How it runs
 
-LaunchAgent `com.tkjelsrud.mdviewer` (at `~/Library/LaunchAgents/`) starts `python3 -m http.server 8000 --bind 127.0.0.1` from `~/Public/` at login. Logs to `~/Library/Logs/mdviewer.{out,err}.log`. See `README.md` for the launchctl commands.
+LaunchAgent `com.tkjelsrud.mdviewer` (at `~/Library/LaunchAgents/`) starts `python3 -m http.server 8000 --bind 127.0.0.1` from `~/Dev/` at login. Rooting at `~/Dev` means any folder under `~/Dev` is served — `folders.json` just selects which to show in the sidebar. The `mdv-add` helper (`bin/mdv-add`, aliased in `~/.zshrc`) appends folders to `folders.json` from the command line. Logs to `~/Library/Logs/mdviewer.{out,err}.log`. See `README.md` for the launchctl commands.
 
 URL: `http://localhost:8000/mdviewer/`
 
@@ -44,7 +46,7 @@ URL: `http://localhost:8000/mdviewer/`
 ```
 
 - `label`: display name in sidebar
-- `url`: path relative to http.server root (`~/Public/`). Must NOT contain an `index.html` — Python's http.server serves index.html in preference to directory listing, breaking enumeration.
+- `url`: path relative to http.server root (`~/Dev/`). Must NOT contain an `index.html` — Python's http.server serves index.html in preference to directory listing, breaking enumeration.
 - `absPath`: optional. Full disk path for "Åpne i VS Code"-link.
 
 The viewer enumerates files by fetching `url + '/'` and parsing the directory listing HTML that Python http.server returns.

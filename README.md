@@ -10,6 +10,8 @@ Lokal nettleser-viewer for `.md`-filer på disk. Serveres av en lokal HTTP-serve
 http://localhost:8000/mdviewer/
 ```
 
+Serveren kjører fra `~/Dev/`, så alle prosjektmapper under `~/Dev` kan vises i viewer-en.
+
 Tre kilder vises i sidefeltet:
 
 - **Mapper** — fra `folders.json` (se under)
@@ -21,25 +23,46 @@ Hver fil får en **"Åpne i VS Code"**-lenke (via `vscode://`-protokollen), foru
 
 ## Konfigurere mapper
 
-Rediger `folders.json` i denne mappen:
+`folders.json` er lokal, personlig config og er gitignored — den skal aldri
+committes (den peker på dine egne mapper/prosjekter). Første gang:
+
+```sh
+cp folders.example.json folders.json
+```
+
+Rediger deretter `folders.json` i denne mappen:
 
 ```json
 {
   "folders": [
     {
-      "label": "fagledelse-test/talks",
-      "url": "/fagledelse-test/talks",
-      "absPath": "/Users/tkjelsrud/Public/fagledelse-test/talks"
+      "label": "myproject/notes",
+      "url": "/myproject/notes",
+      "absPath": "/Users/me/Dev/myproject/notes"
     }
   ]
 }
 ```
 
 - `label` — visningsnavn i sidefeltet
-- `url` — sti relativt til serveren (`~/Public/`)
+- `url` — sti relativt til serveren (`~/Dev/`)
 - `absPath` — full disk-sti, valgfri (kun for "Åpne i VS Code"-knappen)
 
 Etter endring: trykk `↻ Oppdater` i viewer-en. Ingen restart av tjenesten nødvendig.
+
+### Legge til mapper raskt — `mdv-add`
+
+Serveren er rotet i `~/Dev/`, så alle mapper under `~/Dev` er tilgjengelige. For å registrere en mappe i sidefeltet:
+
+```sh
+cd ~/Dev/<en-mappe>
+mdv-add                 # legger til gjeldende mappe
+mdv-add ~/Dev/foo ~/Dev/bar   # eller én/flere mapper eksplisitt
+```
+
+- Alias definert i `~/.zshrc` → `~/Dev/mdviewer/bin/mdv-add`
+- De-dupliserer på `url`, hopper over mapper utenfor `~/Dev`
+- Etterpå: trykk `↻ Oppdater` i viewer-en
 
 ## Tjenesten
 
@@ -49,7 +72,7 @@ Etter endring: trykk `↻ Oppdater` i viewer-en. Ingen restart av tjenesten nød
 |---|---|
 | Plist | `~/Library/LaunchAgents/com.tkjelsrud.mdviewer.plist` |
 | Kommando | `/usr/bin/python3 -m http.server 8000 --bind 127.0.0.1` |
-| Arbeidsmappe | `~/Public` |
+| Arbeidsmappe | `~/Dev` |
 | Starter ved login | Ja (`RunAtLoad`) |
 | Restarter ved krasj | Ja (`KeepAlive`) |
 | Binding | Kun localhost (ikke eksponert på nettverket) |
@@ -85,8 +108,9 @@ tail -f ~/Library/Logs/mdviewer.err.log
 ## Filer
 
 ```
-~/Public/mdviewer/
+~/Dev/mdviewer/
 ├── index.html       # viewer (single-file app, CDN-avhengigheter)
 ├── folders.json     # mappe-konfig
+├── bin/mdv-add      # CLI for å registrere mapper i folders.json
 └── README.md        # denne fila
 ```

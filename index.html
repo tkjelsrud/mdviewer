@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
 <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; height: 100%; }
@@ -205,6 +206,7 @@
   .doc-header a.edit-link:hover { background: #f6f8fa; }
   .doc-header span.edit-disabled { color: #8c959f; cursor: help; background: #f6f8fa; }
   .markdown-body { max-width: 900px; margin: 0 auto; background: transparent; }
+  .markdown-body .mermaid { text-align: center; overflow-x: auto; margin: 16px 0; }
 
   iframe.marp-frame {
     width: 100%;
@@ -313,6 +315,11 @@
     gfm: true,
     breaks: false,
     highlight: function(code, lang) {
+      if (lang === 'mermaid') {
+        // Left as escaped plain text here; renderMermaidDiagrams() below pulls
+        // it back out via textContent and hands the raw source to mermaid.
+        return code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
       try {
         if (lang && hljs.getLanguage(lang)) {
           return hljs.highlight(code, { language: lang }).value;
@@ -321,6 +328,25 @@
       } catch (e) { return code; }
     }
   });
+
+  if (window.mermaid) {
+    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+  }
+
+  function renderMermaidDiagrams() {
+    if (!window.mermaid) return;
+    const blocks = content.querySelectorAll('pre > code.language-mermaid');
+    if (!blocks.length) return;
+    const nodes = [];
+    blocks.forEach((code) => {
+      const div = document.createElement('div');
+      div.className = 'mermaid';
+      div.textContent = code.textContent;
+      code.parentElement.replaceWith(div);
+      nodes.push(div);
+    });
+    mermaid.run({ nodes }).catch((e) => console.error('mermaid render failed', e));
+  }
 
   const STORAGE_KEY = 'mdViewer.external.v1';
   const LAST_KEY = 'mdViewer.lastFile.v1';
@@ -708,6 +734,7 @@
       renderMarp(md, isPresentMode, getActiveBaseUrl());
     } else {
       content.innerHTML = marked.parse(md);
+      renderMermaidDiagrams();
       document.querySelector('.main').scrollTop = 0;
     }
     updateDocHeader();

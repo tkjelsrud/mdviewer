@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""mdv-add — add folder(s) to the MD Viewer sidebar (folders.json).
+
+Usage:
+    mdv-add [DIR ...]          # add one or more dirs (default: current dir)
+
+The MD Viewer HTTP server is rooted at ~/Dev, so any folder under ~/Dev is
+reachable. This just registers the folder in folders.json so it shows up in
+the sidebar. Entries are de-duplicated by url.
+
+After running, press "↻ Oppdater" in the viewer — no service restart needed.
+"""
+import json
+import os
+import sys
+
+ROOT = os.path.expanduser("~/Dev")
+CONFIG = os.path.join(ROOT, "mdviewer", "folders.json")
+
+
+def main(argv):
+    dirs = argv[1:] or ["."]
+    try:
+        with open(CONFIG) as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        sys.exit(f"mdv-add: cannot read {CONFIG}: {e}")
+
+    folders = data.setdefault("folders", [])
+    existing_urls = {f.get("url") for f in folders}
+    added = 0
+
+    for d in dirs:
+        absPath = os.path.realpath(os.path.expanduser(d))
+        if not os.path.isdir(absPath):
+            print(f"mdv-add: skip (not a directory): {d}", file=sys.stderr)
+            continue
+        root_real = os.path.realpath(ROOT)
+        if not (absPath == root_real or absPath.startswith(root_real + os.sep)):
+            print(f"mdv-add: skip (outside ~/Dev, not served): {absPath}", file=sys.stderr)
+            continue
+        rel = os.path.relpath(absPath, root_real)
+        url = "/" + rel
+        if url in existing_urls:
+            print(f"mdv-add: already present: {url}")
+            continue
+        folders.append({"label": rel, "url": url, "absPath": absPath})
+        existing_urls.add(url)
+        added += 1
+        print(f"mdv-add: added {url}")
+
+    if added:
+        with open(CONFIG, "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write("\n")
+        print(f"mdv-add: wrote {CONFIG} ({added} new). Press ↻ Oppdater in the viewer.")
+
+
+if __name__ == "__main__":
+    main(sys.argv)
